@@ -1,13 +1,6 @@
-[  9%] Building CXX object CMakeFiles/gitlite.dir/main.cpp.o
-[ 18%] Building CXX object CMakeFiles/gitlite.dir/src/Commit.cpp.o
-[ 27%] Building CXX object CMakeFiles/gitlite.dir/src/GitliteException.cpp.o
-[ 36%] Building CXX object CMakeFiles/gitlite.dir/src/Ignore.cpp.o
-[ 45%] Building CXX object CMakeFiles/gitlite.dir/src/Index.cpp.o
-[ 54%] Building CXX object CMakeFiles/gitlite.dir/src/ObjectStore.cpp.o
-[ 63%] Building CXX object CMakeFiles/gitlite.dir/src/Refs.cpp.o
-[ 72%] Building CXX object CMakeFiles/gitlite.dir/src/Repository.cpp.o
-[ 81%] Building CXX object CMakeFiles/gitlite.dir/src/SomeObj.cpp.o
-[ 90%] Building CXX object CMakeFiles/gitlite.dir/src/Utils.cpp.o
-[100%] Linking CXX executable gitlite
+[  9%] Building CXX object CMakeFiles/gitlite.dir/src/Repository.cpp.o
+[ 18%] Building CXX object CMakeFiles/gitlite.dir/src/SomeObj.cpp.o
+[ 27%] Building CXX object CMakeFiles/gitlite.dir/src/Utils.cpp.o
+[ 36%] Linking CXX executable gitlite
 Copying gitlite executable to ACMOJ artifact: code
 [100%] Built target gitlite

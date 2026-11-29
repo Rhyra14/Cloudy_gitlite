@@ -11,52 +11,6 @@
 #include <cstdio>
 #include <algorithm>
 
-namespace {
-    // 让时间符合格式
-    std::string FormatTime(long long timestamp) {
-        std::time_t t = static_cast<std::time_t>(timestamp);
-        std::tm local = *std::localtime(&t);
-        char buf[50];
-        std::strftime(buf, sizeof(buf), "%a %b %d %H:%M:%S %Y %z", &local);
-        return static_cast<std::string>(buf);
-    }
-
-    // 解析revision: revison -> commit id
-    std::string ParseRevision(const Refs& refs, const ObjectStore& store, const std::string& revision) {
-        if(revision.empty()) return "";
-
-        // 优先看是不是tag
-        const std::string tagID = refs.GetTag(revision);
-        if(!tagID.empty()) return tagID;
-
-        // 再看是不是commit id
-        if(revision.size() == 40 && Commit::IsCommit(store.ReadBlob(revision))) return revision;
-
-        // 若都不是 就要按照commit id前缀匹配
-        for(const auto& it : refs.ListTags()) {
-            const std::string& id = it.second;
-            if(id.compare(0, revision.size(), revision) == 0) {
-                return id;
-            }
-        }
-        
-        return "";
-    }
-
-    // 输出tag
-    void PrintTag(const std::string& id, const Commit& commit) {
-        std::cout << "===\n";
-        std::cout << "commit " << id << '\n';
-
-        if(commit.parents.size() > 1) {
-            std::cout << "Merge: " << commit.parents[0].substr(0, 7) << " " << commit.parents[1].substr(0, 7) << '\n';
-        }
-
-        std::cout << "Date: " << FormatTime(commit.timestamp) << '\n';
-        std::cout << commit.message << "\n\n";
-    }
-}
-
 SomeObj::SomeObj() {}
 
 // ---------------- Subtask 1：init / add / commit / rm ----------------
@@ -68,23 +22,22 @@ void SomeObj::init() {
         Utils::exitWithMessage("A Gitlite version-control system already exists in the current directory.");
     }
 
+    Repository repo;
+
     // 构造初始提交
     Commit initial;
     initial.timestamp = 0;
     initial.message = "initial commit";
 
     // 得到initial commit对应的id
-    ObjectStore store;
-    const std::string id = store.WriteCommit(initial);
+    const std::string id = repo.store.WriteCommit(initial);
 
     // 构建master分支 让HEAD指向master
-    Refs refs;
-    refs.SetBranchID("master", id);
-    refs.SetHEAD("master");
+    repo.refs.SetBranchID("master", id);
+    repo.refs.SetHEAD("master");
 
     // 创建空暂存区
-    Index index;
-    index.Clear();
+    repo.index.Clear();
 }
 
 void SomeObj::add(const std::string& file) {
@@ -95,30 +48,29 @@ void SomeObj::add(const std::string& file) {
         Utils::exitWithMessage("File does not exist.");
     }
 
-    Index index;
+    Repository repo;
+
     // 若存在, 取出HEAD里的内容, 
-    Refs refs;
     // 获得HEAD指向的分支指向的提交id & 提交
-    const std::string headID = refs.GetHeadCommitID();
-    ObjectStore store;
-    Commit HEADcommit = store.ReadCommit(headID);
+    const std::string headID = repo.refs.GetHeadCommitID();
+    Commit HEADcommit = repo.store.ReadCommit(headID);
 
     Ignore ignore;
-    if(!(HEADcommit.files.count(file) > 0) && !index.HasAdd(file) && ignore.ifIgnored(file)) {
+    if(!(HEADcommit.files.count(file) > 0) && !repo.index.HasAdd(file) && ignore.ifIgnored(file)) {
         return ;
     }
 
     // 看id是否改变
     const std::string content = Utils::readContentsAsString(file);
-    const std::string blobID = store.WriteBlob(content);
+    const std::string blobID = repo.store.WriteBlob(content);
 
     auto it = HEADcommit.files.find(file);
     // 若没做任何改动(id不变) 就去掉暂存区里有关file的add和remove
     if(it != HEADcommit.files.end() && it -> second == blobID) {
-        index.Unstage(file);
+        repo.index.Unstage(file);
         return ;
     }
-    index.Add(file, blobID);
+    repo.index.Add(file, blobID);
 }
 
 void SomeObj::commit(const std::string& message) {
@@ -130,27 +82,25 @@ void SomeObj::commit(const std::string& message) {
         Utils::exitWithMessage("Please enter a commit message.");
     }
 
-    Index index;
-    if(index.IsEmpty()) {
+    Repository repo;
+    if(repo.index.IsEmpty()) {
         Utils::exitWithMessage("No changes added to the commit.");
     }
 
     // 依次构造父提交/timestamp/message
-    Refs refs;
-    const std::string headID = refs.GetHeadCommitID();
-    ObjectStore store;
-    Commit HEADcommit = store.ReadCommit(headID);
+    const std::string headID = repo.refs.GetHeadCommitID();
+    Commit HEADcommit = repo.store.ReadCommit(headID);
 
     Commit newCommit;
     newCommit.files = HEADcommit.files;
 
     // 加上add 去掉remove
-    const auto& adds = index.GetAdds();
+    const auto& adds = repo.index.GetAdds();
     for(auto it = adds.begin(); it != adds.end(); ++it) {
         newCommit.files[it->first] = it->second;
     }
     
-    const auto& removes = index.GetRemoves();
+    const auto& removes = repo.index.GetRemoves();
     for(auto it = removes.begin(); it != removes.end(); ++it) {
         newCommit.files.erase(*it);
     }
@@ -160,10 +110,10 @@ void SomeObj::commit(const std::string& message) {
     newCommit.message = message;
 
     // 让当前HEAD对应的branch指向新提交id
-    const std::string newID = store.WriteCommit(newCommit);
-    refs.SetBranchID(refs.GetHEAD(), newID);
+    const std::string newID = repo.store.WriteCommit(newCommit);
+    repo.refs.SetBranchID(repo.refs.GetHEAD(), newID);
     // 清空暂存区
-    index.Clear();
+    repo.index.Clear();
 }
 
 void SomeObj::rm(const std::string& file) {
@@ -173,22 +123,21 @@ void SomeObj::rm(const std::string& file) {
     // 若不跟踪 看是否有add 有的话二者unstage; 若无add 报错
     // 若跟踪 执行remove 
 
-    Refs refs;
-    const std::string headID = refs.GetHeadCommitID();
-    ObjectStore store;
-    Commit HEADcommit = store.ReadCommit(headID);
-    Index index;
+    Repository repo;
+
+    const std::string headID = repo.refs.GetHeadCommitID();
+    Commit HEADcommit = repo.store.ReadCommit(headID);
 
     bool tracked = HEADcommit.files.count(file) > 0;
     if(!tracked) {
-        if(index.HasAdd(file)) {
-            index.Unstage(file);
+        if(repo.index.HasAdd(file)) {
+            repo.index.Unstage(file);
             return ;
         } else {
             Utils::exitWithMessage("No reason to remove the file.");
         }
     } else {
-        index.Remove(file);
+        repo.index.Remove(file);
         if(Utils::isFile(file)) {
             Utils::restrictedDelete(file);
         }
@@ -199,13 +148,12 @@ void SomeObj::rm(const std::string& file) {
 
 void SomeObj::log() {
     // 从当前提交沿第一个父提交打印日志
-    Refs refs;
-    ObjectStore store;
+    Repository repo;
     // 最终要: 提交id, (Merge 如果有), Date(Format后), message
-    std::string id = refs.GetHeadCommitID();
+    std::string id = repo.refs.GetHeadCommitID();
     while(!id.empty()) {
-        const Commit commit = store.ReadCommit(id);
-        PrintTag(id, commit);
+        const Commit commit = repo.store.ReadCommit(id);
+        repo.PrintTag(id, commit);
 
         if(commit.parents.empty()) id = "";
         else id = commit.parents[0];
@@ -214,13 +162,12 @@ void SomeObj::log() {
 
 void SomeObj::globalLog() {
     // 从所有本地分支、远程跟踪分支和标签出发，输出全部可达提交并按规范排序
-    Refs refs;
-    ObjectStore store;
+    Repository repo;
 
     // 收集起点: 所有分支 + 标签
     std::vector<std::string> starts;
-    for(const auto& it : refs.ListBranches()) starts.push_back(it.second);
-    for(const auto& it : refs.ListTags()) starts.push_back(it.second);
+    for(const auto& it : repo.refs.ListBranches()) starts.push_back(it.second);
+    for(const auto& it : repo.refs.ListTags()) starts.push_back(it.second);
 
     // 沿parents遍历并去重
     std::set<std::string> visit;
@@ -231,13 +178,13 @@ void SomeObj::globalLog() {
         if(id.empty() || visit.count(id) > 0) continue;
         visit.insert(id);
 
-        const Commit commit = store.ReadCommit(id);
+        const Commit commit = repo.store.ReadCommit(id);
         for(const std::string& it : commit.parents) starts.push_back(it);
     }
 
     // 排序: 时间 & 字典序
     std::vector<std::pair<std::string, Commit>> list;
-    for(const std::string& id : visit) list.push_back(std::make_pair(id, store.ReadCommit(id)));
+    for(const std::string& id : visit) list.push_back(std::make_pair(id, repo.store.ReadCommit(id)));
 
     std::sort(list.begin(), list.end(), 
     [](const std::pair<std::string, Commit>& a, const std::pair<std::string, Commit>& b) {
@@ -245,40 +192,39 @@ void SomeObj::globalLog() {
         return a.first < b.first;
     });
 
-    for(const auto& it : list) PrintTag(it.first, it.second);
+    for(const auto& it : list) repo.PrintTag(it.first, it.second);
 }
 
 void SomeObj::listTags() {
     // 按字典序打印所有标签及其目标提交 id
-    Refs refs;
-    for(const auto& it : refs.ListTags()) {
+    Repository repo;
+    for(const auto& it : repo.refs.ListTags()) {
         std::cout << it.first << " " << it.second << '\n';
     }
 }
 
 void SomeObj::tag(const std::string& name) {
     // 为当前提交创建轻量标签
-    Refs refs;
-    if(!refs.GetTag(name).empty()) {
+    Repository repo;
+    if(!repo.refs.GetTag(name).empty()) {
         Utils::exitWithMessage("A tag with that name already exists.");
     }
-    refs.SetTag(name, refs.GetHeadCommitID());
+    repo.refs.SetTag(name, repo.refs.GetHeadCommitID());
 }
 
 void SomeObj::tag(const std::string& name, const std::string& revision) {
     // 为指定提交或标签所指提交创建轻量标签
-    Refs refs;
-    ObjectStore store;
+    Repository repo;
 
-    if(!refs.GetTag(name).empty()) {
+    if(!repo.refs.GetTag(name).empty()) {
         Utils::exitWithMessage("A tag with that name already exists.");
     }
 
-    const std::string& id = ParseRevision(refs, store, revision);
+    const std::string& id = repo.ParseRevision(revision);
     if(id.empty()) {
         Utils::exitWithMessage("No commit with that id exists.");
     }
-    refs.SetTag(name, id);
+    repo.refs.SetTag(name, id);
 }
 
 // ---------------- Subtask 3：status / branch / rm-branch ----------------
