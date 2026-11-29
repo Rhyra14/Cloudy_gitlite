@@ -19,6 +19,11 @@ std::string Refs::HeadPath() const {
     return Utils::join(dir, "HEAD");
 }
 
+// dir + "/refs/tags" + tag
+std::string Refs::TagPath(const std::string& tag) const {
+    return Utils::join(dir, "refs/tags", tag);
+}
+
 // 当前分支的路径
 std::string Refs::BranchPath(const std::string& branch) const {
     return Utils::join(dir, "refs/heads", branch);
@@ -32,9 +37,22 @@ std::string Refs::GetHEAD() const {
     return TrimEnd(Utils::readContentsAsString(HeadPath()));
 }
 
+// 读tag里的内容(commit id)
+std::string Refs::GetTag(const std::string& tag) const {
+    if(!Utils::isFile(TagPath(tag))) {
+        return "";
+    }
+    return TrimEnd(Utils::readContentsAsString(TagPath(tag)));
+}
+
 // 在HEAD路径里写内容"branch + '\n'"
 void Refs::SetHEAD(const std::string& branch) {
     Utils::writeContents(HeadPath(), branch + '\n');
+}
+
+// 把tag指向id
+void Refs::SetTag(const std::string& tag, const std::string& id) {
+    Utils::writeContents(TagPath(tag), id + '\n');
 }
 
 // 读该branch指向的提交id(其内容)
@@ -53,4 +71,30 @@ void Refs::SetBranchID(const std::string& branch, const std::string& id) {
 
 std::string Refs::GetHeadCommitID() const {
     return GetBranchID(GetHEAD());
+}
+
+// 列举出所有tag
+std::map<std::string, std::string> Refs::ListTags() const {
+    std::map<std::string, std::string> list;
+    const std::string tagsDir = Utils::join(dir, "refs/tags");
+    for(const std::string& name : Utils::plainFilenamesIn(tagsDir)) {
+        const std::string path = Utils::join(tagsDir, name);
+        if(Utils::isFile(path)) {
+            list[name] = TrimEnd(Utils::readContentsAsString(path));
+        }
+    }
+    return list;
+}
+
+// 列举所有branch
+std::map<std::string, std::string> Refs::ListBranches() const {
+    std::map<std::string, std::string> list;
+    const std::string headsDIr = Utils::join(dir, "refs/heads");
+    for(const std::string& name : Utils::plainFilenamesIn(headsDIr)) {
+        const std::string path = Utils::join(headsDIr, name);
+        if(Utils::isFile(path)) {
+            list[name] = TrimEnd(Utils::readContentsAsString(path));
+        }
+    }
+    return list;
 }

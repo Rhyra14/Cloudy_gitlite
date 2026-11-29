@@ -17,6 +17,8 @@ class Commit {
 
         std::string serialize() const; // 序列化
         static Commit parse(const std::string& raw_data); // 反序列化
+
+        static bool IsCommit(const std::string& raw_data) ;
 };
 
 #endif // COMMIT_H

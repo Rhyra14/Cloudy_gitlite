@@ -11,13 +11,17 @@ class ObjectStore {
 
         std::string WriteBlob(const std::string& content) ;
         // 存内容返回id
-        std::string ReadBlob(const std::string& id) ;
+        std::string ReadBlob(const std::string& id) const ;
         // 根据id取出内容
         
         std::string WriteCommit(const Commit& commit) ;
         // 存提交返回id
-        Commit ReadCommit(const std::string& id) ;
+        Commit ReadCommit(const std::string& id) const ;
         // 根据id取出提交
+
+        // 所有提交id的枚举
+        std::vector<std::string> AllCommitID() const ;
+
     private:
         bool Ifexist(const std::string& id) const ;
         //id是否存在

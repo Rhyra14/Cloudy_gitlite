@@ -8,6 +8,54 @@
 #include "../include/Ignore.h"
 
 #include <ctime>
+#include <cstdio>
+#include <algorithm>
+
+namespace {
+    // 让时间符合格式
+    std::string FormatTime(long long timestamp) {
+        std::time_t t = static_cast<std::time_t>(timestamp);
+        std::tm local = *std::localtime(&t);
+        char buf[50];
+        std::strftime(buf, sizeof(buf), "%a %b %d %H:%M:%S %Y %z", &local);
+        return static_cast<std::string>(buf);
+    }
+
+    // 解析revision: revison -> commit id
+    std::string ParseRevision(const Refs& refs, const ObjectStore& store, const std::string& revision) {
+        if(revision.empty()) return "";
+
+        // 优先看是不是tag
+        const std::string tagID = refs.GetTag(revision);
+        if(!tagID.empty()) return tagID;
+
+        // 再看是不是commit id
+        if(revision.size() == 40 && Commit::IsCommit(store.ReadBlob(revision))) return revision;
+
+        // 若都不是 就要按照commit id前缀匹配
+        for(const auto& it : refs.ListTags()) {
+            const std::string& id = it.second;
+            if(id.compare(0, revision.size(), revision) == 0) {
+                return id;
+            }
+        }
+        
+        return "";
+    }
+
+    // 输出tag
+    void PrintTag(const std::string& id, const Commit& commit) {
+        std::cout << "===\n";
+        std::cout << "commit " << id << '\n';
+
+        if(commit.parents.size() > 1) {
+            std::cout << "Merge: " << commit.parents[0].substr(0, 7) << " " << commit.parents[1].substr(0, 7) << '\n';
+        }
+
+        std::cout << "Date: " << FormatTime(commit.timestamp) << '\n';
+        std::cout << commit.message << "\n\n";
+    }
+}
 
 SomeObj::SomeObj() {}
 
@@ -150,23 +198,87 @@ void SomeObj::rm(const std::string& file) {
 // ---------------- Subtask 2：log / global-log / tag ----------------
 
 void SomeObj::log() {
-    // TODO: 从当前提交沿第一个父提交打印日志
+    // 从当前提交沿第一个父提交打印日志
+    Refs refs;
+    ObjectStore store;
+    // 最终要: 提交id, (Merge 如果有), Date(Format后), message
+    std::string id = refs.GetHeadCommitID();
+    while(!id.empty()) {
+        const Commit commit = store.ReadCommit(id);
+        PrintTag(id, commit);
+
+        if(commit.parents.empty()) id = "";
+        else id = commit.parents[0];
+    }
 }
 
 void SomeObj::globalLog() {
-    // TODO: 从所有本地分支、远程跟踪分支和标签出发，输出全部可达提交并按规范排序
+    // 从所有本地分支、远程跟踪分支和标签出发，输出全部可达提交并按规范排序
+    Refs refs;
+    ObjectStore store;
+
+    // 收集起点: 所有分支 + 标签
+    std::vector<std::string> starts;
+    for(const auto& it : refs.ListBranches()) starts.push_back(it.second);
+    for(const auto& it : refs.ListTags()) starts.push_back(it.second);
+
+    // 沿parents遍历并去重
+    std::set<std::string> visit;
+    while(!starts.empty()) {
+        const std::string id = starts.back();
+        starts.pop_back();
+
+        if(id.empty() || visit.count(id) > 0) continue;
+        visit.insert(id);
+
+        const Commit commit = store.ReadCommit(id);
+        for(const std::string& it : commit.parents) starts.push_back(it);
+    }
+
+    // 排序: 时间 & 字典序
+    std::vector<std::pair<std::string, Commit>> list;
+    for(const std::string& id : visit) list.push_back(std::make_pair(id, store.ReadCommit(id)));
+
+    std::sort(list.begin(), list.end(), 
+    [](const std::pair<std::string, Commit>& a, const std::pair<std::string, Commit>& b) {
+        if(a.second.timestamp != b.second.timestamp) return a.second.timestamp > b.second.timestamp;
+        return a.first < b.first;
+    });
+
+    for(const auto& it : list) PrintTag(it.first, it.second);
 }
 
 void SomeObj::listTags() {
-    // TODO: 按字典序打印所有标签及其目标提交 id
+    // 按字典序打印所有标签及其目标提交 id
+    Refs refs;
+    for(const auto& it : refs.ListTags()) {
+        std::cout << it.first << " " << it.second << '\n';
+    }
 }
 
-void SomeObj::tag(const std::string&) {
-    // TODO: 为当前提交创建轻量标签
+void SomeObj::tag(const std::string& name) {
+    // 为当前提交创建轻量标签
+    Refs refs;
+    if(!refs.GetTag(name).empty()) {
+        Utils::exitWithMessage("A tag with that name already exists.");
+    }
+    refs.SetTag(name, refs.GetHeadCommitID());
 }
 
-void SomeObj::tag(const std::string&, const std::string&) {
-    // TODO: 为指定提交或标签所指提交创建轻量标签
+void SomeObj::tag(const std::string& name, const std::string& revision) {
+    // 为指定提交或标签所指提交创建轻量标签
+    Refs refs;
+    ObjectStore store;
+
+    if(!refs.GetTag(name).empty()) {
+        Utils::exitWithMessage("A tag with that name already exists.");
+    }
+
+    const std::string& id = ParseRevision(refs, store, revision);
+    if(id.empty()) {
+        Utils::exitWithMessage("No commit with that id exists.");
+    }
+    refs.SetTag(name, id);
 }
 
 // ---------------- Subtask 3：status / branch / rm-branch ----------------

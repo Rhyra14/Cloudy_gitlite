@@ -2,30 +2,12 @@
 [ 18%] Building CXX object CMakeFiles/gitlite.dir/src/Commit.cpp.o
 [ 27%] Building CXX object CMakeFiles/gitlite.dir/src/GitliteException.cpp.o
 [ 36%] Building CXX object CMakeFiles/gitlite.dir/src/Ignore.cpp.o
-/home/rhyra/Projects/gitlite/src/Ignore.cpp: In member function ‘bool Ignore::ifIgnored(const std::string&) const’:
-/home/rhyra/Projects/gitlite/src/Ignore.cpp:11:45: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
-   11 |     for(std::size_t i = rules.size() - 1; i >= 0; i--) {
-      |                                           ~~^~~~
-/home/rhyra/Projects/gitlite/src/Ignore.cpp:14:27: error: ‘const class std::vector<Ignore::Rules>’ has no member named ‘negate’
-   14 |             return !rules.negate;
-      |                           ^~~~~~
-/home/rhyra/Projects/gitlite/src/Ignore.cpp: At global scope:
-/home/rhyra/Projects/gitlite/src/Ignore.cpp:20:81: error: cannot declare member function ‘static bool Ignore::Match(const std::vector<Types>&, const std::string&)’ to have static linkage [-fpermissive]
-   20 | static bool Ignore::Match(const std::vector<Types>& sgn, const std::string& name) {
-      |                                                                                 ^
-/home/rhyra/Projects/gitlite/src/Ignore.cpp: In static member function ‘static bool Ignore::Match(const std::vector<Types>&, const std::string&)’:
-/home/rhyra/Projects/gitlite/src/Ignore.cpp:28:27: warning: suggest parentheses around ‘&&’ within ‘||’ [-Wparentheses]
-   28 |         if(i < sgn.size() && (sgn[i].kind == Types::Any) || (sgn[i].kind == Types::Literal && sgn[i].ch == name[j]))
-      |            ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-/home/rhyra/Projects/gitlite/src/Ignore.cpp:36:13: error: ‘mark’ was not declared in this scope
-   36 |             mark = j;
-      |             ^~~~
-/home/rhyra/Projects/gitlite/src/Ignore.cpp:41:19: error: ‘mark’ was not declared in this scope
-   41 |             j = ++mark;
-      |                   ^~~~
-/home/rhyra/Projects/gitlite/src/Ignore.cpp:24:17: warning: unused variable ‘star_mark’ [-Wunused-variable]
-   24 |     std::size_t star_mark = 0; // 当前处理的star匹配到的name的下标
-      |                 ^~~~~~~~~
-gmake[2]: *** [CMakeFiles/gitlite.dir/build.make:118: CMakeFiles/gitlite.dir/src/Ignore.cpp.o] Error 1
-gmake[1]: *** [CMakeFiles/Makefile2:83: CMakeFiles/gitlite.dir/all] Error 2
-gmake: *** [Makefile:91: all] Error 2
+[ 45%] Building CXX object CMakeFiles/gitlite.dir/src/Index.cpp.o
+[ 54%] Building CXX object CMakeFiles/gitlite.dir/src/ObjectStore.cpp.o
+[ 63%] Building CXX object CMakeFiles/gitlite.dir/src/Refs.cpp.o
+[ 72%] Building CXX object CMakeFiles/gitlite.dir/src/Repository.cpp.o
+[ 81%] Building CXX object CMakeFiles/gitlite.dir/src/SomeObj.cpp.o
+[ 90%] Building CXX object CMakeFiles/gitlite.dir/src/Utils.cpp.o
+[100%] Linking CXX executable gitlite
+Copying gitlite executable to ACMOJ artifact: code
+[100%] Built target gitlite

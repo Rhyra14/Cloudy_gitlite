@@ -23,7 +23,7 @@ std::string ObjectStore::WriteBlob(const std::string& content) {
 }
 
 // Blob's id -> content(string type)
-std::string ObjectStore::ReadBlob(const std::string& id) {
+std::string ObjectStore::ReadBlob(const std::string& id) const {
     if(!Ifexist(id)) {
         throw GitliteException("object does not exist: " + id);
     }
@@ -36,6 +36,22 @@ std::string ObjectStore::WriteCommit(const Commit& commit) {
 }
 
 // Commit's id -> content -> (Commit type)
-Commit ObjectStore::ReadCommit(const std::string& id) {
+Commit ObjectStore::ReadCommit(const std::string& id) const {
     return Commit::parse(ReadBlob(id));
+}
+
+// 列举出所有的CommitID
+std::vector<std::string> ObjectStore::AllCommitID() const {
+    std::vector<std::string> ids;
+    const std::string objectsDir = Utils::join(dir, "objects");
+
+    for(const std::string& name : Utils::plainFilenamesIn(objectsDir)) {
+        if(name.size() != 40) continue;
+
+        const std::string content = Utils::readContentsAsString(Utils::join(objectsDir, name));
+        if(Commit::IsCommit(content)) {
+            ids.push_back(name);
+        }
+    }
+    return ids;
 }

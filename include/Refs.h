@@ -1,7 +1,8 @@
-#ifndef REFS_H
+    #ifndef REFS_H
 #define REFS_H
 
 #include <string>
+#include <map>
 
 class Refs {
     public:
@@ -21,9 +22,18 @@ class Refs {
 
         // 当前分支指向的提交id
         std::string GetHeadCommitID() const ;
+
+        // tag相关
+        void SetTag(const std::string& tag, const std::string& id) ;
+        std::string GetTag(const std::string& tag) const ;
+        std::map<std::string, std::string> ListTags() const ; // name -> commit id
+
+        std::map<std::string, std::string> ListBranches() const ;
+
     private:
         std::string dir;
-        std::string HeadPath() const;
+        std::string HeadPath() const ;
+        std::string TagPath(const std::string& tag) const ;
 
         std::string BranchPath(const std::string& branch) const ;
         //先只实现heads/<branch>

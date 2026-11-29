@@ -48,6 +48,10 @@ namespace {
     }
 }
 
+bool Commit::IsCommit(const std::string& raw_data) {
+    return raw_data.compare(0, header.size(), header) == 0;
+}
+
 // 序列化
 std::string Commit::serialize() const {
     std::string out = "";
