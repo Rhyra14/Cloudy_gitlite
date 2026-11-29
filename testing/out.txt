@@ -1,0 +1,11 @@
+samples/1-ignore-add.in:
+command/check: commit "ignored file"
+Expected:
+No changes added to the commit.
+Actual:
+
+Diff:
+--- expected
++++ actual
+@@ -1 +0,0 @@
+-No changes added to the commit.

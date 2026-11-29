@@ -58,4 +58,7 @@ Attention: add & remove 均按名字升序排列(便于查看)
 
 初步地基已完成:推进一下Subtask1
 
-先写一下init
+依次写 init add rm commit
+
+next 补全.gitliteignore的设计
+设计思路:把命令串chaicheng有类型的字符: literal(general, 普通字符), star(*, 任意长度字符), any(?, 任意一个字符)

@@ -5,6 +5,7 @@
 #include "../include/Refs.h"
 #include "../include/Repository.h"
 #include "../include/Utils.h"
+#include "../include/Ignore.h"
 
 #include <ctime>
 
@@ -46,6 +47,7 @@ void SomeObj::add(const std::string& file) {
         Utils::exitWithMessage("File does not exist.");
     }
 
+    Index index;
     // 若存在, 取出HEAD里的内容, 
     Refs refs;
     // 获得HEAD指向的分支指向的提交id & 提交
@@ -53,11 +55,15 @@ void SomeObj::add(const std::string& file) {
     ObjectStore store;
     Commit HEADcommit = store.ReadCommit(headID);
 
+    Ignore ignore;
+    if(!(HEADcommit.files.count(file) > 0) && !index.HasAdd(file) && ignore.ifIgnored(file)) {
+        return ;
+    }
+
     // 看id是否改变
     const std::string content = Utils::readContentsAsString(file);
     const std::string blobID = store.WriteBlob(content);
 
-    Index index;
     auto it = HEADcommit.files.find(file);
     // 若没做任何改动(id不变) 就去掉暂存区里有关file的add和remove
     if(it != HEADcommit.files.end() && it -> second == blobID) {
