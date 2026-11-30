@@ -55,8 +55,7 @@ void SomeObj::add(const std::string& file) {
     const std::string headID = repo.refs.GetHeadCommitID();
     Commit HEADcommit = repo.store.ReadCommit(headID);
 
-    Ignore ignore;
-    if(!(HEADcommit.files.count(file) > 0) && !repo.index.HasAdd(file) && ignore.ifIgnored(file)) {
+    if(!(HEADcommit.files.count(file) > 0) && !repo.index.HasAdd(file) && repo.ignore.ifIgnored(file)) {
         return ;
     }
 
@@ -262,20 +261,67 @@ void SomeObj::rmBranch(const std::string& Branch) {
 
 // ---------------- Subtask 4：checkout / reset ----------------
 
-void SomeObj::checkoutBranch(const std::string&) {
-    // TODO: 切换到指定分支
+void SomeObj::checkoutBranch(const std::string& Branch) {
+    // 切换到指定分支
+    Repository repo;
+
+    if(repo.refs.GetBranchID(Branch).empty()) {
+        Utils::exitWithMessage("No such branch exists.");
+    }
+
+    if(Branch == repo.refs.GetHEAD()) {
+        Utils::exitWithMessage("No need to checkout the current branch.");
+    }
+
+    repo.CheckoutCommit(repo.store.ReadCommit(repo.refs.GetBranchID(Branch)));
+    repo.refs.SetHEAD(Branch);
 }
 
-void SomeObj::checkoutFile(const std::string&) {
-    // TODO: 用当前提交中的版本覆盖工作目录中的文件
+void SomeObj::checkoutFile(const std::string& file) {
+    // 用当前提交中的版本覆盖工作目录中的文件
+    // 即把file恢复到上一次提交的版本
+    Repository repo;
+    const Commit HEADcommit = repo.store.ReadCommit(repo.refs.GetHeadCommitID());
+
+    auto it = HEADcommit.files.find(file);
+    if(it == HEADcommit.files.end()) {
+        Utils::exitWithMessage("File does not exist in that commit.");
+    }
+
+    Utils::writeContents(file, repo.store.ReadBlob(it->second));
+    repo.index.Unstage(file);
 }
 
-void SomeObj::checkoutFileInCommit(const std::string&, const std::string&) {
-    // TODO: 用指定 revision 的版本覆盖工作文件，支持标签与 id 缩写
+void SomeObj::checkoutFileInCommit(const std::string& revision, const std::string& file) {
+    // 用指定 revision(对应的commit) 的版本覆盖该file，支持标签与 id 缩写
+    Repository repo;
+    
+    const std::string id = repo.ParseRevision(revision);
+    if(id.empty()) {
+        Utils::exitWithMessage("No commit with that id exists.");
+    }
+
+    const Commit commit = repo.store.ReadCommit(id);
+    auto it = commit.files.find(file);
+    if(it == commit.files.end()) {
+        Utils::exitWithMessage("File does not exist in that commit.");
+    }
+
+    Utils::writeContents(file, repo.store.ReadBlob(it->second));
+    repo.index.Unstage(file);
 }
 
-void SomeObj::reset(const std::string&) {
-    // TODO: 解析 revision，检出指定提交并移动当前分支头
+void SomeObj::reset(const std::string& revision) {
+    // 解析 revision，检出指定提交并移动当前分支头
+    Repository repo;
+
+    const std::string id = repo.ParseRevision(revision);
+    if(id.empty()) {
+        Utils::exitWithMessage("No commit with that id exists.");
+    }
+
+    repo.CheckoutCommit(repo.store.ReadCommit(id));
+    repo.refs.SetBranchID(repo.refs.GetHEAD(), id);
 }
 
 // ---------------- Subtask 5：merge ----------------

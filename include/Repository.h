@@ -6,6 +6,7 @@
 #include "Index.h"
 #include "ObjectStore.h"
 #include "Refs.h"
+#include "Ignore.h"
 
 // 建议类：抽象仓库的持久化状态，包括 HEAD、分支、标签、暂存区与对象库；
 // 可自由扩充或重新设计。
@@ -28,9 +29,13 @@ public:
     // 输出status
     void PrintStatus() const ;
 
+    // 把工作目录变成commit的快照
+    void CheckoutCommit(const Commit& commit) ;
+
     ObjectStore store;
     Refs refs;
     Index index;
+    Ignore ignore;
 };
 
 #endif

@@ -114,7 +114,6 @@ void Repository::PrintStatus() const {
     std::cout << "\n";
 
     std::cout << "=== Untracked Files ===" << "\n";
-    Ignore ignore;
     for(const auto& name : Utils::plainFilenamesIn(".")) {
         if(adds.count(name) > 0) continue ;
         if(HEADcommit.files.count(name) > 0) {
@@ -124,4 +123,34 @@ void Repository::PrintStatus() const {
         if(!ignore.ifIgnored(name)) std::cout << name << "\n";
     }
     std::cout << "\n";
+}
+
+// 把commit里的files同步到工作区
+void Repository::CheckoutCommit(const Commit& commit) {
+    // 获取当前HEAD对应的commit, 来判断哪些文件是tracked
+    const Commit HEADcommit = store.ReadCommit(refs.GetHeadCommitID());
+
+    // 目标里有, 当前commit没有, 就是要被新建的部分
+    // 反之, 应该被覆盖(包括ignore的部分)
+    // 若工作区有同名文件, 不允许覆盖掉
+    for(const auto& it : commit.files) {
+        const std::string& name = it.first;
+        if(HEADcommit.files.count(name) > 0) continue ;
+        if(!Utils::isFile(name)) continue ;
+        if(ignore.ifIgnored(name)) continue ;
+        Utils::exitWithMessage("There is an untracked file in the way; delete it, or add and commit it first.");
+    }
+
+    // 当前commit有, 目标没有, 从工作区删掉
+    for(const auto& it : HEADcommit.files) {
+        if(commit.files.count(it.first) == 0 && Utils::isFile(it.first))
+            Utils::restrictedDelete(it.first);
+    }
+
+    // 把内容写入files
+    for(const auto& it : commit.files) 
+        Utils::writeContents(it.first, store.ReadBlob(it.second));
+
+    // 清空暂存区(HEAD要换, 之前的add/remove无效)
+    index.Clear();
 }
