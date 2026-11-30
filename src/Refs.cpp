@@ -66,7 +66,7 @@ std::string Refs::GetBranchID(const std::string& branch) const {
     return TrimEnd(Utils::readContentsAsString(path));
 }
 
-// 把branch的路径指向id
+// 把branch指向id
 void Refs::SetBranchID(const std::string& branch, const std::string& id) {
     Utils::writeContents(BranchPath(branch), id + '\n');    
 }

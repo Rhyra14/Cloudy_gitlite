@@ -32,6 +32,18 @@ public:
     // 把工作目录变成commit的快照
     void CheckoutCommit(const Commit& commit) ;
 
+    // 找最近公共祖先
+    Commit SplitPoint(const std::string& a, const std::string& b) const ;
+    // 祖先id -> 距离
+    std::map<std::string, int> GetAncestors(const std::string& id) const ;
+    // 判断是否为祖先
+    bool IsAncestor(const std::string& a, const std::string& b) const ;
+
+    // 获取某个commit里面某个file的id
+    std::string BlobOf(const Commit& commit, const std::string& name) ;
+
+    // 输出merge时冲突
+    std::string PrintConflicts(const std::string& currentContent, const std::string& givenContent) const ;
     ObjectStore store;
     Refs refs;
     Index index;

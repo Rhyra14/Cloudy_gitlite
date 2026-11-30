@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <ctime>
 #include <iostream>
+#include <queue>
 
 // main.cpp 的 checkCWD 依赖此方法，请保留。
 std::string Repository::getGitliteDir() {
@@ -143,7 +144,7 @@ void Repository::CheckoutCommit(const Commit& commit) {
 
     // 当前commit有, 目标没有, 从工作区删掉
     for(const auto& it : HEADcommit.files) {
-        if(commit.files.count(it.first) == 0 && Utils::isFile(it.first))
+        if(commit.files.count(it.first) == 0)
             Utils::restrictedDelete(it.first);
     }
 
@@ -153,4 +154,76 @@ void Repository::CheckoutCommit(const Commit& commit) {
 
     // 清空暂存区(HEAD要换, 之前的add/remove无效)
     index.Clear();
+}
+
+// 获取到祖先的distance(bfs)
+std::map<std::string, int> Repository::GetAncestors(const std::string& id) const {
+    std::map<std::string, int> dist;
+    if(id.empty()) return dist;
+
+    std::queue<std::string> q;
+    dist[id] = 0;
+    q.push(id);
+    while(!q.empty()) {
+        const std::string cur = q.front();
+        q.pop();
+        
+        const Commit commit = store.ReadCommit(cur);
+        for(const std::string& parent : commit.parents) {
+            if(dist.count(parent) > 0) continue;
+            dist[parent] = dist[cur] + 1;
+            q.push(parent);
+        }
+    }
+    
+    return dist;
+}
+
+// 找最近公共祖先(的commit id)
+Commit Repository::SplitPoint(const std::string& a, const std::string& b) const {
+    std::map<std::string, int> distA = GetAncestors(a);
+    std::map<std::string, int> distB = GetAncestors(b);
+
+    std::string SplitPointID;
+    int MinDist = 0;
+    long long SplitPointTime = -1;
+
+    for(const auto& A : distA) {
+        auto B = distB.find(A.first);
+        if(B == distB.end()) continue ; // 并不是公共祖先
+
+        const int TotalDist = A.second + B->second;
+        const long long TimeStamp = store.ReadCommit(A.first).timestamp;
+
+        if(SplitPointID.empty() || TotalDist < MinDist || (TotalDist == MinDist && TimeStamp > SplitPointTime)) {
+            SplitPointID = A.first;
+            MinDist = TotalDist;
+            SplitPointTime = TimeStamp;
+        }
+    }
+
+    return store.ReadCommit(SplitPointID);
+}
+
+// 判断a是不是b的祖先
+bool Repository::IsAncestor(const std::string& a, const std::string& b) const {
+    const std::map<std::string, int> dist = GetAncestors(b);
+    return dist.count(a) > 0;
+}
+
+std::string Repository::BlobOf(const Commit& commit, const std::string& name) {
+    auto it = commit.files.find(name);
+    if(it == commit.files.end()) return "";
+    return it->second;
+}
+
+std::string Repository::PrintConflicts(const std::string& currentContent, const std::string& givenContent) const {
+    std::string out = "<<<<<<< HEAD\n";
+    out += currentContent;
+    if(!currentContent.empty() && currentContent.back() != '\n') out += '\n';
+    out += "=======\n";
+    out += givenContent;
+    if(!givenContent.empty() && givenContent.back() != '\n') out += '\n';
+    out += ">>>>>>>\n";
+    return out;
 }

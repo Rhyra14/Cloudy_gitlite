@@ -326,8 +326,126 @@ void SomeObj::reset(const std::string& revision) {
 
 // ---------------- Subtask 5：merge ----------------
 
-void SomeObj::merge(const std::string&) {
-    // TODO: 将指定分支合并到当前分支
+void SomeObj::merge(const std::string& branch) {
+    // 将指定分支合并到当前分支
+    Repository repo;
+
+    // index非空
+    if(!repo.index.IsEmpty()) {
+        Utils::exitWithMessage("You have uncommitted changes.");
+    }
+    // branch不存在
+    if(repo.refs.GetBranchID(branch).empty()) {
+        Utils::exitWithMessage("A branch with that name does not exist.");
+    }
+
+    // 自合并
+    if(repo.refs.GetHEAD() == branch) {
+        Utils::exitWithMessage("Cannot merge a branch with itself.");
+    }
+
+    // 下先解决特殊情况
+    const std::string currentID = repo.refs.GetHeadCommitID();
+    const std::string givenID = repo.refs.GetBranchID(branch);
+
+    // given is ancestor of current
+    if(repo.IsAncestor(givenID, currentID)) {
+        Utils::exitWithMessage("Given branch is an ancestor of the current branch.");
+    }
+    // current is ancestor of given
+    // 不动HEAD, 但把current对应的commit变成given对应的
+    if(repo.IsAncestor(currentID, givenID)) {
+        repo.CheckoutCommit(repo.store.ReadCommit(givenID));
+        repo.refs.SetBranchID(repo.refs.GetHEAD(), givenID);
+        std::cout << "Current branch fast-forwarded." << "\n";
+        return ;
+    }
+
+    // 普通files的合并
+    const Commit current = repo.store.ReadCommit(currentID);
+    const Commit given = repo.store.ReadCommit(givenID);
+    const Commit split = repo.SplitPoint(currentID, givenID);
+
+    std::set<std::string> names; // 所有files去重之后的结果
+    for(const auto& it : current.files) names.insert(it.first);
+    for(const auto& it : given.files) names.insert(it.first);
+    for(const auto& it : split.files) names.insert(it.first);
+
+    std::map<std::string, std::string> merged; // 合并之后的结果 files -> 内容对应的id
+    bool conflicts = false;
+
+    for(const std::string& name : names) {
+        const std::string currentBlob = repo.BlobOf(current, name);
+        const std::string givenBlob = repo.BlobOf(given, name);
+        const std::string splitBlob = repo.BlobOf(split, name);
+
+        // 两边结果相同直接采用
+        if(currentBlob == givenBlob) {
+            if(currentBlob.empty()) continue ;
+            merged[name] = currentBlob;
+            continue ;
+        }
+
+        // split = current, 只有given改过, 采取given
+        if(currentBlob == splitBlob) {
+            if(givenBlob.empty()) continue ;
+            merged[name] = givenBlob;
+            continue ;
+        }
+
+        // split = given, 只有current改过, 采取current
+        if(givenBlob == splitBlob) {
+            if(currentBlob.empty()) continue ;
+            merged[name] = currentBlob;
+            continue ;
+        }
+
+        // 二者相对于split都有改动, 且发生冲突
+        std::string currentContent;
+        std::string givenContent;
+
+        if(!currentBlob.empty()) currentContent = repo.store.ReadBlob(currentBlob);
+        if(!givenBlob.empty()) givenContent = repo.store.ReadBlob(givenBlob);
+
+        merged[name] = repo.store.WriteBlob(repo.PrintConflicts(currentContent, givenContent));
+        conflicts = true;
+    }
+
+    // 检查工作区已有同名文件以防被覆盖(index非空情况已经排除)
+    for(const auto& it : merged) {
+        if(current.files.count(it.first) > 0) continue ;
+        if(!Utils::isFile(it.first)) continue ;
+        if(repo.ignore.ifIgnored(it.first)) continue ;
+        Utils::exitWithMessage("There is an untracked file in the way; delete it, or add and commit it first.");
+    }
+
+    // 若current有 merged没有, 从工作区删掉该文件
+    for(const auto& it : current.files) {
+        if(merged.count(it.first) == 0) {
+            Utils::restrictedDelete(it.first);
+        }
+    }
+
+    // 写入merge操作产生改变的文件
+    for(const auto& it : merged) {
+        auto cur = current.files.find(it.first);
+        if(cur != current.files.end() && (cur->second == it.second)) continue ;
+        Utils::writeContents(it.first, repo.store.ReadBlob(it.second));
+    }
+
+    Commit mergeCommit;
+    mergeCommit.files = merged;
+    mergeCommit.parents.push_back(currentID);
+    mergeCommit.parents.push_back(givenID);
+    mergeCommit.timestamp = static_cast<long long>(std::time(nullptr));
+    mergeCommit.message = "Merged " + branch + " into " + repo.refs.GetHEAD() + ".";
+
+    const std::string mergeID = repo.store.WriteCommit(mergeCommit);
+    repo.refs.SetBranchID(repo.refs.GetHEAD(), mergeID);
+    
+    if(!conflicts) {
+        std::cout << "Encountered a merge conflict.\n";
+    }
 }
 
 // ---------------- Bonus-1：add-remote / rm-remote / push / fetch / pull ----------------
