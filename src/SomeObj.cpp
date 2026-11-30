@@ -443,7 +443,7 @@ void SomeObj::merge(const std::string& branch) {
     const std::string mergeID = repo.store.WriteCommit(mergeCommit);
     repo.refs.SetBranchID(repo.refs.GetHEAD(), mergeID);
     
-    if(!conflicts) {
+    if(conflicts) {
         std::cout << "Encountered a merge conflict.\n";
     }
 }
