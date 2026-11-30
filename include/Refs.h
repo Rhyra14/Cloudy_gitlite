@@ -30,6 +30,8 @@ class Refs {
 
         std::map<std::string, std::string> ListBranches() const ;
 
+        void DeleteBranch(const std::string& branch) ;
+
     private:
         std::string dir;
         std::string HeadPath() const ;

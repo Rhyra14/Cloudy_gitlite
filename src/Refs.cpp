@@ -1,6 +1,8 @@
 #include "../include/Refs.h"
 #include "../include/Utils.h"
 
+#include <cstdio>
+
 namespace {
     // 工具函数:去掉末尾的空白
     std::string TrimEnd(const std::string& s) {
@@ -97,4 +99,9 @@ std::map<std::string, std::string> Refs::ListBranches() const {
         }
     }
     return list;
+}
+
+// 删除branch的引用, 不删它指向的commit
+void Refs::DeleteBranch(const std::string& branch) {
+    std::remove(BranchPath(branch).c_str());
 }

@@ -84,14 +84,14 @@ void Ignore::Load() {
             rule.negate = true;
             i ++;
         }
-        if(i < line.size() && line[0] == '/') {
+        if(i < line.size() && line[i] == '/') {
             i ++;
         }
 
         for(; i < line.size(); i++) {
             const char ch = line[i];
             Types t;
-            if(ch =='\\' && i + 1 > line.size()) {
+            if(ch =='\\' && i + 1 < line.size()) {
                 i ++;
                 t.kind = Types::Literal;
                 t.ch = line[i];

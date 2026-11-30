@@ -1,4 +1,6 @@
 #include "../include/Repository.h"
+#include "../include/Ignore.h"
+#include "../include/Utils.h"
 
 #include <cstdio>
 #include <ctime>
@@ -56,4 +58,70 @@ void Repository::PrintTag(const std::string& id, const Commit& commit) const {
 
     std::cout << "Date: " << FormatTime(commit.timestamp) << '\n';
     std::cout << commit.message << "\n\n";
+}
+
+// 输出status
+void Repository::PrintStatus() const {
+    const std::string branch = refs.GetHEAD();
+    const std::map<std::string, std::string> adds = index.GetAdds();
+    const std::set<std::string> removes = index.GetRemoves();
+    const Commit HEADcommit = store.ReadCommit(refs.GetHeadCommitID());
+
+    std::cout << "=== Branches ===" << "\n";
+    for(const auto& it : refs.ListBranches()) {
+        if(it.first == branch) std::cout << "*";
+        std::cout << it.first << "\n";
+    }
+    std::cout << "\n";
+
+    std::cout << "=== Staged Files ===" << "\n";
+    for(const auto& it : index.GetAdds()) std::cout << it.first << "\n";
+    std::cout << "\n";
+
+    std::cout << "=== Removed Files ===" << "\n";
+    for(const auto& it : index.GetRemoves()) std::cout << it << "\n";
+    std::cout << "\n";
+
+    std::cout << "=== Modifications Not Staged For Commit ===" << "\n";
+    std::set<std::string> modified;
+    // 先看当前提交跟踪的files符合要求的部分
+    for(const auto& it : HEADcommit.files) {
+        const std::string& name = it.first;
+        if(adds.count(name) > 0 || removes.count(name) > 0) continue ;
+        if(!Utils::isFile(name)) {
+            modified.insert(name + " (deleted)");
+            continue ;
+        }
+        if(Utils::sha1(Utils::readContentsAsString(name)) != it.second) {
+            modified.insert(name + " (modified)");
+            continue ;
+        }
+    }
+    // 再看index: adds中的
+    for(const auto& it : adds) {
+        const std::string& name = it.first;
+        if(!Utils::isFile(name)) {
+            modified.insert(name + " (deleted)");
+            continue ;
+        }
+        if(Utils::sha1(Utils::readContentsAsString(name)) != it.second) {
+            modified.insert(name + " (modified)");
+            continue ;
+        }
+    }
+    
+    for(const auto& it : modified) std::cout << it << "\n";
+    std::cout << "\n";
+
+    std::cout << "=== Untracked Files ===" << "\n";
+    Ignore ignore;
+    for(const auto& name : Utils::plainFilenamesIn(".")) {
+        if(adds.count(name) > 0) continue ;
+        if(HEADcommit.files.count(name) > 0) {
+            if(removes.count(name) > 0) std::cout << name << "\n";
+            continue ;
+        }
+        if(!ignore.ifIgnored(name)) std::cout << name << "\n";
+    }
+    std::cout << "\n";
 }

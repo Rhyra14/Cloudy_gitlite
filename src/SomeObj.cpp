@@ -230,15 +230,34 @@ void SomeObj::tag(const std::string& name, const std::string& revision) {
 // ---------------- Subtask 3：status / branch / rm-branch ----------------
 
 void SomeObj::status() {
-    // TODO: 显示分支、暂存区、未暂存修改与未跟踪文件
+    // 显示分支、暂存区、未暂存修改与未跟踪文件
+    Repository repo;
+    repo.PrintStatus();
 }
 
-void SomeObj::branch(const std::string&) {
-    // TODO: 新建指向当前提交的分支，不切换
+void SomeObj::branch(const std::string& Branch) {
+    // 新建指向当前提交的分支，不切换
+    Repository repo;
+
+    if(!repo.refs.GetBranchID(Branch).empty()) {
+        Utils::exitWithMessage("A branch with that name already exists.");
+    }
+    repo.refs.SetBranchID(Branch, repo.refs.GetHeadCommitID());
 }
 
-void SomeObj::rmBranch(const std::string&) {
-    // TODO: 删除分支指针，不删除其提交
+void SomeObj::rmBranch(const std::string& Branch) {
+    // 删除分支指针，不删除其提交
+    Repository repo;
+
+    if(repo.refs.GetBranchID(Branch).empty()) {
+        Utils::exitWithMessage("A branch with that name does not exist.");
+    }
+
+    if(Branch == repo.refs.GetHEAD()) {
+        Utils::exitWithMessage("Cannot remove the current branch.");
+    }
+
+    repo.refs.DeleteBranch(Branch);
 }
 
 // ---------------- Subtask 4：checkout / reset ----------------

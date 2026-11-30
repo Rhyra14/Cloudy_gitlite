@@ -25,6 +25,8 @@ public:
 
     // 输出tag
     void PrintTag(const std::string& id, const Commit& commit) const;
+    // 输出status
+    void PrintStatus() const ;
 
     ObjectStore store;
     Refs refs;
