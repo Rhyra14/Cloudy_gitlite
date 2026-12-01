@@ -6,6 +6,7 @@
 #include "../include/Repository.h"
 #include "../include/Utils.h"
 #include "../include/Ignore.h"
+#include "../include/Diff.h"
 
 #include <ctime>
 #include <cstdio>
@@ -473,21 +474,85 @@ void SomeObj::pull(const std::string&, const std::string&) {
 // ---------------- Bonus-2：diff / show ----------------
 
 void SomeObj::diff() {
-    // TODO: 比较当前提交与工作目录并输出差异，无差异时不输出
+    // 比较当前提交与工作目录并输出差异，无差异时不输出
+    Repository repo;
+    const Commit oldCommit = repo.store.ReadCommit(repo.refs.GetHeadCommitID());
+    
+    for(const auto& it : oldCommit.files) {
+        const std::string oldContent = repo.store.ReadBlob(it.second);
+
+        if(Utils::isFile(it.first)) {
+            std::cout << Diff::DiffFile(it.first, 1, oldContent, 1, Utils::readContentsAsString(it.first));
+        } else {
+            std::cout << Diff::DiffFile(it.first, 1, oldContent, 0, "");
+        }
+    }
 }
 
-void SomeObj::diffWithCommit(const std::string&) {
-    // TODO: 解析 revision，比较指定提交与工作目录，无差异时不输出
+void SomeObj::diffWithCommit(const std::string& revision) {
+    // 解析 revision，比较指定提交与工作目录，无差异时不输出
+    Repository repo;
+    const std::string id = repo.ParseRevision(revision);
+    if(id.empty()) {
+        Utils::exitWithMessage("No commit with that id exists.");
+    }
+
+    const Commit oldCommit = repo.store.ReadCommit(id);
+    for(const auto& it : oldCommit.files) {
+        const std::string oldContent = repo.store.ReadBlob(it.second);
+
+        if(Utils::isFile(it.first)) {
+            std::cout << Diff::DiffFile(it.first, 1, oldContent, 1, Utils::readContentsAsString(it.first));
+        } else {
+            std::cout << Diff::DiffFile(it.first, 1, oldContent, 0, "");
+        }
+    }
 }
 
-void SomeObj::diffBetween(const std::string&, const std::string&) {
-    // TODO: 解析两个 revision 并比较对应提交，无差异时不输出
+void SomeObj::diffBetween(const std::string& revision1, const std::string& revision2) {
+    // 解析两个 revision 并比较对应提交，无差异时不输出
+    Repository repo;
+
+    const std::string id1 = repo.ParseRevision(revision1);
+    if(id1.empty()) {
+        Utils::exitWithMessage("No commit with that id exists.");
+    }
+
+    const std::string id2 = repo.ParseRevision(revision2);
+    if(id2.empty()) {
+        Utils::exitWithMessage("No commit with that id exists.");
+    }
+
+    repo.PrintDiff(repo.store.ReadCommit(id1), repo.store.ReadCommit(id2));
 }
 
 void SomeObj::show() {
-    // TODO: 显示当前提交及其相对第一父提交的差异
+    // 显示当前提交及其相对第一父提交的差异
+    Repository repo;
+    
+    const std::string id = repo.refs.GetHeadCommitID();
+    const Commit commit = repo.store.ReadCommit(id);
+
+    repo.PrintTag(id, commit);
+
+    if(!commit.parents.empty()) {
+        repo.PrintDiff(repo.store.ReadCommit(commit.parents[0]), commit);
+    }
 }
 
-void SomeObj::show(const std::string&) {
-    // TODO: 显示指定提交或标签及其相对第一父提交的差异
+void SomeObj::show(const std::string& revision) {
+    // 显示指定提交或标签及其相对第一父提交的差异
+    Repository repo;
+
+    const std::string id = repo.ParseRevision(revision);
+    if(id.empty()) {
+        Utils::exitWithMessage("No commit with that id exists.");
+    }
+
+    const Commit commit = repo.store.ReadCommit(id);
+    repo.PrintTag(id, commit);
+
+    if(!commit.parents.empty()) {
+        repo.PrintDiff(repo.store.ReadCommit(commit.parents[0]), commit);
+    }
 }

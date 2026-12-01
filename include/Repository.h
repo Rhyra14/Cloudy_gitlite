@@ -44,6 +44,10 @@ public:
 
     // 输出merge时冲突
     std::string PrintConflicts(const std::string& currentContent, const std::string& givenContent) const ;
+
+    // Diff的输出
+    void PrintDiff(const Commit& oldCommit, const Commit& newCommit) const ;
+
     ObjectStore store;
     Refs refs;
     Index index;

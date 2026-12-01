@@ -1,6 +1,7 @@
 #include "../include/Repository.h"
 #include "../include/Ignore.h"
 #include "../include/Utils.h"
+#include "../include/Diff.h"
 
 #include <cstdio>
 #include <ctime>
@@ -226,4 +227,25 @@ std::string Repository::PrintConflicts(const std::string& currentContent, const 
     if(!givenContent.empty() && givenContent.back() != '\n') out += '\n';
     out += ">>>>>>>\n";
     return out;
+}
+
+void Repository::PrintDiff(const Commit& oldCommit, const Commit& newCommit) const {
+    std::set<std::string> names;
+    for(const auto& it : oldCommit.files) names.insert(it.first);
+    for(const auto& it : newCommit.files) names.insert(it.first);
+
+    for(const auto& name : names) {
+        const auto a = oldCommit.files.find(name);
+        const auto b = oldCommit.files.find(name);
+
+        const bool hasOld = (a != oldCommit.files.end());
+        const bool hasNew = (b != newCommit.files.end());
+
+        std::string oldContent = "";
+        std::string newContent = "";
+        if(hasOld) oldContent = store.ReadBlob(a->second);
+        if(hasNew) newContent = store.ReadBlob(b->second);
+
+        std::cout << Diff::DiffFile(name, hasOld, oldContent, hasNew, newContent);
+    }
 }
