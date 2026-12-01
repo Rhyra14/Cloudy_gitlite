@@ -236,7 +236,7 @@ void Repository::PrintDiff(const Commit& oldCommit, const Commit& newCommit) con
 
     for(const auto& name : names) {
         const auto a = oldCommit.files.find(name);
-        const auto b = oldCommit.files.find(name);
+        const auto b = newCommit.files.find(name);
 
         const bool hasOld = (a != oldCommit.files.end());
         const bool hasNew = (b != newCommit.files.end());

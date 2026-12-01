@@ -116,7 +116,7 @@ std::string Diff::Unified(const std::vector<std::string>& oldLines, const std::v
 
         std::size_t first = k;
         std::size_t last = k;
-        std::size_t next = k;
+        std::size_t next = k + 1;
 
         while(next < ops.size()) { // 找到本段最后一个变更在哪
             std::size_t t = next;
