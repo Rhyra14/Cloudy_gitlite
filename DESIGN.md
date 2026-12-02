@@ -2,7 +2,7 @@ gitlite 设计文档: 按实现顺序记录, 从地基到各命令
 
 先打项目基础:(以下列举按项目推进顺序设计)
 
-Commit の 格式:
+Commit 格式:(序列化按这样拼)
 
 gitlite-commit
 time <秒数>
@@ -13,12 +13,11 @@ parents <父提交个数>
 files <文件个数>
 <文件名の字节数> <文件名> <blob id>
 
-Blob の 格式
+Blob 格式
 <文件的所有字节>
 
-说明: blob 就是原始字节, 没有任何头部; commit 用第一行 "gitlite-commit" 当魔数, 用来和 blob 区分.
-消息和文件名都可能含空格, 所以都用字节数打头, 读的时候先读数字再读对应字节数.
-files 用 std::map 保存, 遍历顺序固定, 同样的内容永远序列化成同样的字节, 得到的 id 就稳定.
+说明: blob 就是原始字节, 没有任何头部; commit 用第一行 "gitlite-commit" 当header来区分(二者都在/objects中)
+files 用 std::map 保存, 遍历顺序固定.
 
 --------------------------------------
 已经做好: 内存里对象 <--> 序列化后的结果
@@ -32,13 +31,13 @@ ObjectStore:
 约定对象文件路径是 <dir>/objects/<id(sha)>
 
 设计要点:
-(1) id = sha1(内容), 所以 id 本身就是文件名, 取内容不需要任何查找表, 直接拼路径去读.
-(2) WriteBlob 先算 id, 文件已存在就直接返回, 不重写(内容必然一样, 天然去重).
-(3) ReadBlob 对不存在的 id 抛异常, 所以调用前要先判断存在(IsCommit / Ifexist).
-(4) 另加 AllCommitID: 遍历 objects 目录, 只留 40 位文件名, 再读首行判断是不是提交;
-    返回结果按 id 升序, 给 revision 的前缀匹配用(第一个命中的字典序最小).
+(1) id = sha1(内容), 取内容直接拼路径去读.
+(2) ReadBlob 对不存在的 id 抛异常, 所以调用前要先判断存在(IsCommit / Ifexist).
+(3) 另加 AllCommitID: 遍历 objects 目录, 只留 40 位文件名, 再读首行判断是不是提交;
+
+另外, 上述有序的存储对于 revision 的解析也大有裨益
 --------------------------------------
-Refs:(除了 /heads, 另外补了 /tags)
+Refs:(除了 /heads, 后补了 /tags)
 名字->提交id的映射
 结构：
 .gitlite/
@@ -49,11 +48,9 @@ refs/
 
 设计要点:
 (1) HEAD 里存的是分支名(如 "master"), 不含 refs/heads/ 前缀; 分支文件里才是 40 位 id.
-(2) 所以"当前提交"要两步: GetHEAD() 拿分支名, GetBranchID(它) 拿 id; GetHeadCommitID 把这两步合起来.
-(3) 分支不存在统一用"读出来是空串"表示, 不抛异常, 调用方判断空串即可.
+(2) 取当前提交: GetHEAD() 拿分支名, GetBranchID拿 commit id; GetHeadCommitID 把这两步合起来(后续方便)
+(3) 分支不存在统一用"读出来是空串"表示, 调用方判断空串即可.
 (4) branch/tag 只是不同目录, 因此可以同名; commit 只改 heads, tag 只改 tags.
-(5) 删分支用 std::remove 直接删文件, 不用 Utils::restrictedDelete:
-    后者要求父目录下还有 .gitlite, 只适用于工作目录根下的文件.
 --------------------------------------
 Index(暂存区)
 即记录下一次提交的内容
@@ -63,13 +60,13 @@ Index(暂存区)
 (i) "add <名字字节数> <名字> <blob id>"
 (ii) "remove <名字字节数> <名字>"
 若index为空就对应空文件
-Attention: add & remove 均按名字升序排列(便于查看)
+add & remove 均按名字升序排列(便于查找)
 
 设计要点:
-(1) 用 map/set 保存, 写出去天然有序.
+(1) 用 map/set 保存, 保证有序.
 (2) add 与 remove 对同一个文件名互斥: Add 时会清掉同名 remove, Remove 时会清掉同名 add,
-    这个不变量由 Index 自己维护, 命令层不用管.
-(3) Unstage 同时清掉 add 和 remove, 用于"文件内容又变回当前提交的版本"时恢复成未暂存.
+命令层(SomeObj)不用管
+(3) Unstage 同时清掉 add 和 remove
 --------------------------------------
 现在已经做到:
 .gitlite/
@@ -82,142 +79,56 @@ Attention: add & remove 均按名字升序排列(便于查看)
 
 依次写 init add rm commit
 
-init: 先查 .gitlite 是否已存在, 存在就报错. 初始提交四个字段全定死
-      (time=0, message="initial commit", 无父提交, 空快照), 所以任何仓库的初始提交 id 都相同.
-
-add: 依次判断: 文件不存在 -> 报错; 被 ignore 且未跟踪未暂存 -> 静默返回;
-     内容与当前提交一致 -> 清掉该文件的暂存标记; 否则把内容存成 blob 并暂存.
-
-commit: 空消息的检查排在"暂存区为空"之前. 新快照 = 父快照 + add - remove,
-        只移动当前分支, HEAD 不动; 成功后清空暂存区.
-
-rm: 未被跟踪时, 有 add 就撤销 add, 否则报错; 被跟踪时标记待删除, 并删掉工作文件(存在才删).
-
 next 补全.gitliteignore的设计
-设计思路:把命令串拆成有类型的字符: literal(general, 普通字符), star(*, 任意长度字符), any(?, 任意一个字符)
+设计思路:把命令串拆成有类型的字符: literal(general, 普通字符), star(*, 任意长度字符), any(?, 任意一个字符), 再逐行读取去拆解, 就可以解决了 * 的匹配问题
 
-具体做法:
-(1) 逐行读规则: 空行和 # 开头的跳过; 行首 ! 表示反选; 行首 / 只是锚定, 本项目可以安全跳过.
-(2) 解析时就把转义处理掉: \* \? \# \! 都变成普通字符, 匹配阶段不再管反斜杠.
-(3) 匹配用"贪心 + 回退到最近一个 star"的循环, 线性时间, 不用递归, 不会指数爆炸.
-(4) 判定时从最后一条规则往前扫, 第一条命中的决定结果, 正好实现"最后一条优先".
-(5) ignore 只影响未被跟踪的文件: add 时静默跳过, status 的 Untracked 段过滤,
-    checkout/merge 的挡路检查把它当可覆盖. 已跟踪或已暂存的文件不受影响.
-
-Subtask1 完结
+end
 --------------------------------------
 再写Subtask2: log / global-log / tag
 
-log: 从 HEAD 沿第一个父提交一路打到初始提交; 合并提交在 commit 行和 Date 行之间多打一行
-     Merge: 两个父各取前 7 位. 日期由 time 字段按本地时区格式化, 初始提交 time=0 就显示成
-     "Thu Jan 01 08:00:00 1970 +0800".
+log: 从 HEAD 沿第一个父提交一路打到初始提交
 
-global-log: 起点是所有本地分支 + 所有标签, 沿【全部】父引用遍历并用 set 去重,
-     排序规则是时间降序、时间相同按 id 升序.
-     注意不能用"枚举 objects 目录"来实现: 对象库里可能有谁都不指向的提交, 那些不该输出.
+global-log: 起点是所有本地分支 + 所有标签, 沿所有父引用遍历并用 set 去重,
 
-tag: 轻量标签, 直接存提交 id, 不建 tag 对象. 三种用法: 列出 / 打在当前提交 / 打在指定 revision.
-     已有同名标签先报错.
-
-revision 解析(后面 checkout/reset/diff/show 都复用):
-     ① 与标签名完全相同 -> 该标签指向的提交
-     ② 完整 40 位且存在且是提交 -> 本身
-     ③ 否则在所有提交里做前缀匹配, 多个命中取 id 字典序最小
-     ④ 都没有 -> 空串, 由调用方报 "No commit with that id exists."
-     标签优先是为了让"标签名恰好等于某个提交 id 前缀"时行为确定.
+revision 解析(后面 checkout/reset/diff/show 都用到)
 --------------------------------------
 Subtask3: status / branch / rm-branch
 
-branch: 往 refs/heads 写一个新文件, 内容 = 当前提交 id; HEAD 不动, 工作目录不动.
-rm-branch: 先查不存在, 再查是不是当前分支, 顺序不能反; 只删引用, 不删提交.
+branch: 往 refs/heads 写一个新文件, 内容 = 当前提交 id; HEAD不动(!!!), 工作目录不动.
+rm-branch: 只删引用, 不删提交(!!);
 
 status: 五段固定输出, 每段"标题 + 条目 + 一个空行", 最后一段也要那个空行.
-(1) Branches: 列 refs/heads, 当前分支前加 *
-(2) Staged Files: index 里的 add
-(3) Removed Files: index 里的 remove
-(4) Modifications Not Staged For Commit: 候选集 = 当前提交跟踪的文件 + 暂存待添加的文件,
+Attention:
+Modifications Not Staged For Commit:
     四种情况: 已跟踪且内容变了 -> (modified); 已跟踪但工作文件没了 -> (deleted);
     已暂存后又改 -> (modified); 已暂存后又删 -> (deleted). 用 set 保证一个路径只出现一次.
-(5) Untracked Files: 工作目录文件 - 已暂存待添加 - 当前提交跟踪, 再减掉被 ignore 的.
-    特例: 当前提交跟踪、已暂存待删除、工作区又重建的同名文件, 仍算未跟踪,
-    而且即使匹配 ignore 也要显示(因为它曾经被跟踪, 藏起来会让人以为文件已经删干净了).
-    判断内容变没变用 sha1(内容) 去比, 不用 WriteBlob: status 是只读命令, 不该往对象库里写东西.
+Untracked Files: 工作目录文件 - 已暂存待添加 - 当前提交跟踪 - 被 ignore (同名文件此处有特例)
+Attention:
+Status比内容直接调Utils::sha1去比
 --------------------------------------
-Subtask4: checkout / reset
+Subtask4: checkout / reset (相比于之前操作有反向操作的意味)
 
-四个形式(切分支 / 恢复单个文件 / 从指定提交恢复单个文件 / reset)里, 前三个和 reset
-都要做同一件事: 把某个提交的完整快照铺到工作目录. 所以抽成 Repository::CheckoutCommit:
-(1) 挡路检查: 目标快照里"当前提交没有、工作区已存在、又没被 ignore"的文件,
-    写进去会覆盖用户数据, 直接报 "There is an untracked file in the way; ...".
-(2) 删除: 当前提交有、目标没有的文件, 从工作区删掉.
-(3) 写入: 目标快照的每个文件, 用 blob id 去对象库取内容写回工作区.
-(4) 清空暂存区: HEAD 要变了, 旧记录没有参照物.
+四个形式(切分支 / 恢复单个文件 / 从指定提交恢复单个文件 / reset)
 
-四种形式的差别只在收尾:
-checkout <branch> -> 最后 SetHEAD(分支名), 移动 HEAD;
-reset <rev>      -> 最后 SetBranchID(当前分支, 目标id), 移动分支, HEAD 不动;
-checkout -- <file> / checkout <rev> -- <file> -> 只写这一个文件, 并 Unstage 它, 别的都不动.
+由于均需要把提交覆盖到工作区, 单独写了一个 Repository::CheckoutCommit
 
-检查顺序(以 checkout <branch> 为例): 分支不存在 -> 是当前分支 -> 未跟踪挡路.
+end
 --------------------------------------
 Subtask5: merge
 
-判定顺序很重要: 暂存区非空 -> 分支不存在 -> 合并自身 -> given 是 current 的祖先
--> current 是 given 的祖先(快进) -> 普通三路合并.
-只有暂存区非空这一条是"只看 index", 工作区里无关的未暂存修改不算, 因为 merge 要保留它们.
-
-快进: current 的所有历史都已经在 given 里, 不需要新提交, 只要把当前分支指针移到 given,
-      并把工作区检出成 given 的快照. HEAD 不动.
-祖先情形: 什么都不做, 直接报 "Given branch is an ancestor of the current branch.".
-
-普通合并:
-(1) 找分割点: 从 current 做 BFS 记下每个祖先到它的距离, 从 given 再做一次,
-    公共祖先里取 distA+distB 最小的; 并列时取 timestamp 更大的, 这样 criss-cross 历史也确定.
-(2) 对三方文件名的并集逐个判断. "改没改"只看 blob id 是否相等(id 相同即内容相同):
-    两边结果相同(含都删) -> 采用这个结果;
-    与分割点相同、只有对方改过 -> 采用对方版本(对方删了就不放);
-    与对方相同、只有我方改过 -> 保留我方版本;
-    两边都改且不同 -> 冲突.
-(3) 冲突: 整个文件替换成三行标记
-    <<<<<<< HEAD
-    我方内容
-    =======
-    对方内容
-    >>>>>>>
-    某一侧被删除就当空内容; 内容末尾没有换行要先补一个; 整个文件以 >>>>>>> 后的换行结束.
-(4) 冲突也照常创建合并提交(提交里就是带标记的内容), 最后才输出 "Encountered a merge conflict.".
-    这样冲突之后 status 仍然是干净的, 行为可预测.
-(5) 只写被合并实际改变的路径: 结果和当前提交一样的文件不碰工作区, 无关的未暂存修改因此保留.
-(6) 合并提交 parents 顺序是先当前后对方, 消息固定 "Merged <对方分支> into <当前分支>.".
+注意判定顺序(!!!): 暂存区非空 -> 分支不存在 -> 合并自身 -> given 是 current 的祖先 -> current 是 given 的祖先-> 普通合并.
 --------------------------------------
 Bonus: diff / show
 
-diff 三种形式: 无参数(当前提交 vs 工作目录) / 一个 revision / 两个 revision.
-前两种只遍历【旧版本跟踪的文件】(工作目录新增的未跟踪文件不参与), 旧版本有而工作区没了的按删除输出;
-第三种取两个提交跟踪文件的并集. 三种都忽略暂存区.
+关键在hunk的处理
 
-单个文件的输出: 先三行头(diff --gitlite a/x b/x, --- a/x, +++ b/x),
-某一侧不存在时那行写 /dev/null; 然后是按 hunk 分组的正文.
-空文件不输出 hunk(两侧都是 0 行, 没有可输出的行), 但新增/删除空文件的三行头仍然要输出.
+核心算法在 Diff.cpp:
+(1) 求 LCS: lcs[i][j] 表示两个文件从 i / j 行开始的最长公共子序列长度, 因为递推依赖 i+1/j+1, 所以从后往前填.
+(2) 相等就配成上下文; 否则比较 lcs[i+1][j] 和 lcs[i][j+1], (Attention:相等时走"删旧行", 保证输出唯一)
+(3) 两段之间未修改行 <=6 就并成一个 hunk.
 
-核心算法在 Diff 类:
-(1) 切行: 每行保留自己的 '\n', 所以 "a" 和 "a\n" 是不同的行, 同时行尾有没有换行也顺便知道了.
-(2) 求 LCS: lcs[i][j] 表示两个文件从 i / j 行开始的最长公共子序列长度, 因为递推依赖 i+1/j+1, 所以从后往前填.
-(3) 还原编辑脚本: 相等就配成上下文; 否则比较 lcs[i+1][j] 和 lcs[i][j+1],
-    相等时走"删旧行"(>= 而不是 >), 这条平局规则保证输出唯一.
-(4) 分组: 连续变更是一段, 前后各留 3 行上下文; 两段之间未修改行 <= 6 行就并成一个 hunk.
-(5) 行号: @@ -旧起始,旧行数 +新起始,新行数 @@, 只有该侧行数确实为 0 时起始行才写 0.
-(6) 行尾: 该行没有以 '\n' 结尾时, 后面补一行 "\ No newline at end of file".
-
-show: 先按 log 的单条格式输出这个提交(含 Merge: 行和末尾空行), 再输出它相对第一个父提交的差异.
-      初始提交没有父提交, 所以只输出日志条目, 没有 diff.
 --------------------------------------
 一些约定与取舍
 
-(1) 用户可见的规范错误一律用 Utils::exitWithMessage: 输出到 stdout 然后结束进程,
-    保证和预期输出逐字一致, 也不会留下奇怪的状态.
-(2) 内部不一致(对象缺失、序列化损坏)才抛 GitliteException, 表示程序性错误, 不用于正常错误路径.
-(3) 每个命令的失败检查严格按规范叙述的顺序, 因为多个错误同时存在时, 输出哪一条是确定的.
-(4) 文件结构是扁平的, 不处理子目录: plainFilenamesIn(".") 就是全部工作文件, 所以 status/checkout/diff 都简单可靠.
-(5) 没有 detached HEAD: checkout 只接受分支名, HEAD 里永远是一个分支名.
-(6) 不做状态缓存: 每次命令重新读 .gitlite 里的引用和索引, 避免内存和磁盘不一致.
+(1) 可见的规范错误一律用 Utils::exitWithMessage
+(2) 内部不一致(对象缺失、序列化损坏)抛 GitliteException, 表示程序性错误, 不用于正常错误路径.
